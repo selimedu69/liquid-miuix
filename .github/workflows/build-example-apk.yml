@@ -1,0 +1,45 @@
+name: Build Liquid Miuix Example APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :example:assembleRelease
+
+      - name: Sign Release APK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          APK=$(find example/build/outputs/apk/release -name "*.apk" | head -n 1)
+
+          keytool -genkeypair -v -keystore temp.jks -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias miuix -storepass android -keypass android \
+            -dname "CN=LiquidMiuix, OU=Dev, O=LiquidMiuix, L=City, S=State, C=US"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks temp.jks --ks-key-alias miuix \
+            --ks-pass pass:android --key-pass pass:android \
+            --out liquid-miuix-example-release.apk aligned.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-miuix-example-release-apk
+          path: liquid-miuix-example-release.apk
